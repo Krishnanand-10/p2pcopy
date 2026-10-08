@@ -31,8 +31,8 @@ export const App: React.FC = () => {
         {/* Hero Section */}
         <section className="flex flex-col items-center pt-20 text-center sm:pt-24">
           {/* Main Title formatted across 3 clean lines */}
-          <h1 className="mx-auto max-w-[20ch] text-[2.75rem] leading-[1.12] sm:text-6xl lg:text-7xl font-bold tracking-tight text-white">
-            Direct device-to-device <br className="hidden sm:inline" />
+          <h1 className="mx-auto max-w-[24ch] text-4xl leading-tight sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">Direct device-to-device</span> <br className="hidden sm:inline" />
             streaming from your <br className="hidden sm:inline" />
             terminal.
           </h1>
