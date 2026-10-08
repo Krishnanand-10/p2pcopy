@@ -13,9 +13,9 @@
                     "start":  "node ./bin/p2pcopy.js",
                     "clean":  "rimraf dist",
                     "test":  "npm run build \u0026\u0026 node test/signaling.test.js \u0026\u0026 node test/webrtc.test.js \u0026\u0026 node test/file-transfer.test.js \u0026\u0026 node test/clipboard.test.js",
-                    "build:web": "npm --prefix web run build",
-                    "postinstall": "npm run build && npm --prefix web install && npm --prefix web run build",
-                    "start:signal": "node dist/index.js signal"
+                    "build:web":  "npm --prefix web run build",
+                    "start:signal":  "node dist/index.js signal",
+                    "prepare":  "npm run build \u0026\u0026 npm --prefix web install \u0026\u0026 npm --prefix web run build"
                 },
     "keywords":  [
                      "p2p",
@@ -30,7 +30,7 @@
     "dependencies":  {
                          "cli-progress":  "^3.12.0",
                          "commander":  "^13.1.0",
-                         "node-datachannel":  "^0.33.3",
+                         "node-datachannel":  "^0.33.4",
                          "picocolors":  "^1.1.1",
                          "ws":  "^8.18.0"
                      },
