@@ -13,12 +13,22 @@ import { readClipboard, writeClipboard, readStdin } from "./clipboard/index";
 
 const DEFAULT_SIGNAL_URL = process.env.P2PCOPY_SIGNAL || "wss://p2pcopy.onrender.com";
 
+function getPackageVersion(): string {
+  try {
+    const pkgPath = path.resolve(__dirname, "../package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+    return pkg.version || "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
 const program = new Command();
 
 program
   .name("p2pcopy")
   .description("Zero-cloud, E2EE peer-to-peer file and clipboard sharing over WebRTC")
-  .version("0.1.0");
+  .version(getPackageVersion());
 
 // Command: Send a file
 program
@@ -145,7 +155,7 @@ program
           console.log();
           UI.success(`File received successfully: ${pc.bold(result.filename)}`);
           UI.info(`Location: ${pc.cyan(result.outputPath)}`);
-          UI.info(`SHA-256 Checksum: ${pc.dim(result.sha256)} (Verified Ã¢Å“â€)`);
+          UI.info(`SHA-256 Checksum: ${pc.dim(result.sha256)} (Verified ✓)`);
 
           setTimeout(() => {
             peer.close();
