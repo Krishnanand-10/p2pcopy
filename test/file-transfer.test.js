@@ -192,10 +192,76 @@ async function testReceiverSecurityAndEmptyFile() {
   console.log("🎉 SUCCESS: Filename sanitization & 0-byte file transfer verified!");
 }
 
+async function testCollisionAutoRenameAndForce() {
+  console.log("--> Starting test: Receiver collision auto-rename & --force overwrite");
+  const destDir = path.resolve(__dirname, "downloads-collision");
+  fs.rmSync(destDir, { recursive: true, force: true });
+  fs.mkdirSync(destDir, { recursive: true });
+
+  const existingPath = path.join(destDir, "report.txt");
+  fs.writeFileSync(existingPath, "original");
+
+  const payload = Buffer.from("updated-content");
+  const payloadHash = crypto.createHash("sha256").update(payload).digest("hex");
+
+  // 1. Default behavior: auto-rename to "report (1).txt"
+  const dc1 = createMockDataChannel();
+  const receiver1 = new FileReceiver({
+    outputDir: destDir,
+    dataChannel: dc1,
+    showProgress: false,
+  });
+  const p1 = receiver1.receive();
+  dc1.emitMessage(
+    JSON.stringify({
+      type: "FILE_HEADER",
+      filename: "report.txt",
+      size: payload.length,
+      sha256: payloadHash,
+      chunkSize: 65536,
+    })
+  );
+  dc1.emitMessage(payload);
+  const res1 = await p1;
+
+  if (res1.filename !== "report (1).txt" || fs.readFileSync(existingPath, "utf8") !== "original") {
+    throw new Error(`Expected auto-rename to 'report (1).txt' preserving original, got ${res1.filename}`);
+  }
+
+  // 2. With force: true -> overwrite existing "report.txt"
+  const dc2 = createMockDataChannel();
+  const receiver2 = new FileReceiver({
+    outputDir: destDir,
+    dataChannel: dc2,
+    showProgress: false,
+    force: true,
+  });
+  const p2 = receiver2.receive();
+  dc2.emitMessage(
+    JSON.stringify({
+      type: "FILE_HEADER",
+      filename: "report.txt",
+      size: payload.length,
+      sha256: payloadHash,
+      chunkSize: 65536,
+    })
+  );
+  dc2.emitMessage(payload);
+  const res2 = await p2;
+
+  if (res2.filename !== "report.txt" || fs.readFileSync(existingPath, "utf8") !== "updated-content") {
+    throw new Error(`Expected force overwrite of 'report.txt', got ${res2.filename}`);
+  }
+
+  fs.rmSync(destDir, { recursive: true, force: true });
+  console.log("🎉 SUCCESS: Collision auto-rename & --force overwrite verified!");
+}
+
 (async () => {
   try {
     await testFileTransfer();
     await testReceiverSecurityAndEmptyFile();
+    await testCollisionAutoRenameAndForce();
   } catch (err) {
     console.error("❌ Test failed:", err);
     process.exit(1);

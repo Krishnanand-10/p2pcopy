@@ -16,6 +16,7 @@ export interface ReceiveFileOptions {
   outputDir: string;
   dataChannel: DataChannel;
   showProgress?: boolean;
+  force?: boolean;
 }
 
 export interface ReceiveResult {
@@ -33,15 +34,36 @@ function sanitizeFilename(rawName: string): string {
   return base;
 }
 
+function resolveOutputPath(outputDir: string, filename: string, force: boolean): { filename: string; outputPath: string } {
+  const initialPath = path.join(outputDir, filename);
+  if (force || !fs.existsSync(initialPath)) {
+    return { filename, outputPath: initialPath };
+  }
+
+  const ext = path.extname(filename);
+  const stem = ext ? filename.slice(0, -ext.length) : filename;
+  let counter = 1;
+  while (true) {
+    const candidateName = `${stem} (${counter})${ext}`;
+    const candidatePath = path.join(outputDir, candidateName);
+    if (!fs.existsSync(candidatePath)) {
+      return { filename: candidateName, outputPath: candidatePath };
+    }
+    counter += 1;
+  }
+}
+
 export class FileReceiver {
   private outputDir: string;
   private dc: DataChannel;
   private showProgress: boolean;
+  private force: boolean;
 
   constructor(options: ReceiveFileOptions) {
     this.outputDir = path.resolve(options.outputDir);
     this.dc = options.dataChannel;
     this.showProgress = options.showProgress ?? true;
+    this.force = options.force ?? false;
   }
 
   public receive(): Promise<ReceiveResult> {
@@ -106,8 +128,9 @@ export class FileReceiver {
               const msg: TransferControlMessage = JSON.parse(raw);
               if (msg.type === "FILE_HEADER") {
                 header = msg;
-                safeFilename = sanitizeFilename(header.filename);
-                outputPath = path.join(this.outputDir, safeFilename);
+                const resolved = resolveOutputPath(this.outputDir, sanitizeFilename(header.filename), this.force);
+                safeFilename = resolved.filename;
+                outputPath = resolved.outputPath;
                 writeStream = fs.createWriteStream(outputPath);
                 startTime = Date.now();
 

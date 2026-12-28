@@ -112,6 +112,7 @@ program
   .description("Receive a file from a peer using pairing code")
   .argument("<code>", "Pairing code (e.g. 749-102)")
   .option("-o, --output <dir>", "Output directory for received file", ".")
+  .option("-f, --force", "Overwrite existing file if it already exists", false)
   .option("-s, --signal <url>", "Signaling server URL", DEFAULT_SIGNAL_URL)
   .option("--ice <servers...>", "Custom STUN/TURN server URLs")
   .action(async (code: string, options: any) => {
@@ -148,6 +149,7 @@ program
             outputDir: options.output,
             dataChannel: dc,
             showProgress: true,
+            force: Boolean(options.force),
           });
 
           const result = await receiver.receive();
