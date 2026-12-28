@@ -25,6 +25,14 @@ export interface ReceiveResult {
   sha256: string;
 }
 
+function sanitizeFilename(rawName: string): string {
+  const base = path.basename(rawName.replace(/\\/g, "/")).trim();
+  if (!base || base === "." || base === "..") {
+    throw new Error(`Invalid filename received from sender: "${rawName}"`);
+  }
+  return base;
+}
+
 export class FileReceiver {
   private outputDir: string;
   private dc: DataChannel;
@@ -39,6 +47,7 @@ export class FileReceiver {
   public receive(): Promise<ReceiveResult> {
     return new Promise((resolve, reject) => {
       let header: FileHeader | null = null;
+      let safeFilename = "";
       let writeStream: fs.WriteStream | null = null;
       let outputPath = "";
       let receivedBytes = 0;
@@ -63,6 +72,32 @@ export class FileReceiver {
         if (err) reject(err);
       };
 
+      const finalizeTransfer = () => {
+        if (progressBar) progressBar.stop();
+        writeStream!.end(() => {
+          const computedHash = hash.digest("hex");
+          if (computedHash === header!.sha256) {
+            const reply: TransferComplete = { type: "TRANSFER_COMPLETE", success: true };
+            this.dc.sendMessage(JSON.stringify(reply));
+
+            resolve({
+              filename: safeFilename,
+              outputPath,
+              size: header!.size,
+              sha256: computedHash,
+            });
+          } else {
+            const reply: TransferComplete = {
+              type: "TRANSFER_COMPLETE",
+              success: false,
+              message: "Checksum mismatch",
+            };
+            this.dc.sendMessage(JSON.stringify(reply));
+            cleanup(new Error(`Checksum mismatch! Expected: ${header!.sha256}, Got: ${computedHash}`));
+          }
+        });
+      };
+
       this.dc.onMessage((raw: any) => {
         try {
           if (!header) {
@@ -71,11 +106,12 @@ export class FileReceiver {
               const msg: TransferControlMessage = JSON.parse(raw);
               if (msg.type === "FILE_HEADER") {
                 header = msg;
-                outputPath = path.join(this.outputDir, header.filename);
+                safeFilename = sanitizeFilename(header.filename);
+                outputPath = path.join(this.outputDir, safeFilename);
                 writeStream = fs.createWriteStream(outputPath);
                 startTime = Date.now();
 
-                UI.info(`Receiving file: ${pc.bold(header.filename)} (${UI.formatBytes(header.size)})`);
+                UI.info(`Receiving file: ${pc.bold(safeFilename)} (${UI.formatBytes(header.size)})`);
                 UI.info(`Saving to: ${pc.cyan(outputPath)}`);
 
                 if (this.showProgress) {
@@ -98,6 +134,10 @@ export class FileReceiver {
                 // Send ACK back to sender so sender can stream chunks
                 const ack: FileHeaderAck = { type: "FILE_HEADER_ACK" };
                 this.dc.sendMessage(JSON.stringify(ack));
+
+                if (header.size === 0) {
+                  finalizeTransfer();
+                }
               }
             }
             return;
@@ -122,29 +162,7 @@ export class FileReceiver {
 
             // Check if transfer complete
             if (receivedBytes >= header.size) {
-              if (progressBar) progressBar.stop();
-              writeStream.end(() => {
-                const computedHash = hash.digest("hex");
-                if (computedHash === header!.sha256) {
-                  const reply: TransferComplete = { type: "TRANSFER_COMPLETE", success: true };
-                  this.dc.sendMessage(JSON.stringify(reply));
-
-                  resolve({
-                    filename: header!.filename,
-                    outputPath,
-                    size: header!.size,
-                    sha256: computedHash,
-                  });
-                } else {
-                  const reply: TransferComplete = {
-                    type: "TRANSFER_COMPLETE",
-                    success: false,
-                    message: "Checksum mismatch",
-                  };
-                  this.dc.sendMessage(JSON.stringify(reply));
-                  cleanup(new Error(`Checksum mismatch! Expected: ${header!.sha256}, Got: ${computedHash}`));
-                }
-              });
+              finalizeTransfer();
             }
           }
         } catch (err: any) {

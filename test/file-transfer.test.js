@@ -136,7 +136,68 @@ async function testFileTransfer() {
   console.log("🎉 SUCCESS: File transfer, backpressure & SHA-256 verification 100% successful!");
 }
 
-testFileTransfer().catch((err) => {
-  console.error("❌ Test failed:", err);
-  process.exit(1);
-});
+function createMockDataChannel() {
+  let messageHandler = null;
+  const sentMessages = [];
+  return {
+    sentMessages,
+    onMessage(cb) {
+      messageHandler = cb;
+    },
+    onError() {},
+    sendMessage(msg) {
+      sentMessages.push(msg);
+    },
+    emitMessage(msg) {
+      if (messageHandler) messageHandler(msg);
+    },
+  };
+}
+
+async function testReceiverSecurityAndEmptyFile() {
+  console.log("--> Starting test: Receiver filename sanitization & 0-byte file transfer");
+  const destDir = path.resolve(__dirname, "downloads-edge");
+  fs.rmSync(destDir, { recursive: true, force: true });
+
+  const emptySha256 = crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex");
+  const dc = createMockDataChannel();
+
+  const receiver = new FileReceiver({
+    outputDir: destDir,
+    dataChannel: dc,
+    showProgress: false,
+  });
+
+  const receivePromise = receiver.receive();
+  dc.emitMessage(
+    JSON.stringify({
+      type: "FILE_HEADER",
+      filename: "../../evil-escape.txt",
+      size: 0,
+      sha256: emptySha256,
+      chunkSize: 65536,
+    })
+  );
+
+  const result = await receivePromise;
+  const expectedPath = path.join(destDir, "evil-escape.txt");
+  if (result.filename !== "evil-escape.txt" || result.outputPath !== expectedPath) {
+    throw new Error(`Expected sanitized path ${expectedPath}, got ${result.outputPath}`);
+  }
+  if (!fs.existsSync(expectedPath) || fs.statSync(expectedPath).size !== 0) {
+    throw new Error("Expected 0-byte file to exist inside outputDir!");
+  }
+
+  fs.rmSync(destDir, { recursive: true, force: true });
+  console.log("🎉 SUCCESS: Filename sanitization & 0-byte file transfer verified!");
+}
+
+(async () => {
+  try {
+    await testFileTransfer();
+    await testReceiverSecurityAndEmptyFile();
+  } catch (err) {
+    console.error("❌ Test failed:", err);
+    process.exit(1);
+  }
+})();
